@@ -1,0 +1,98 @@
+{
+  "name": "@classytic/webdb-kit",
+  "version": "0.1.0",
+  "description": "IndexedDB repository kit built on @classytic/repo-core — the same repository contract as mongokit/sqlitekit, for local-first & browser-extension apps with no backend. Zero runtime deps, pluggable driver.",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md",
+    "skills"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/classytic/webdb-kit.git"
+  },
+  "exports": {
+    "./database": {
+      "types": "./dist/database.d.mts",
+      "default": "./dist/database.mjs"
+    },
+    "./repository": {
+      "types": "./dist/repository/index.d.mts",
+      "default": "./dist/repository/index.mjs"
+    },
+    "./driver": {
+      "types": "./dist/driver/index.d.mts",
+      "default": "./dist/driver/index.mjs"
+    },
+    "./driver/indexeddb": {
+      "types": "./dist/driver/indexeddb.d.mts",
+      "default": "./dist/driver/indexeddb.mjs"
+    },
+    "./driver/memory": {
+      "types": "./dist/driver/memory.d.mts",
+      "default": "./dist/driver/memory.mjs"
+    },
+    "./schema": {
+      "types": "./dist/schema/index.d.mts",
+      "default": "./dist/schema/index.mjs"
+    },
+    "./filter": {
+      "types": "./dist/filter/index.d.mts",
+      "default": "./dist/filter/index.mjs"
+    },
+    "./errors": {
+      "types": "./dist/errors/index.d.mts",
+      "default": "./dist/errors/index.mjs"
+    },
+    "./cache": {
+      "types": "./dist/cache/index.d.mts",
+      "default": "./dist/cache/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "keywords": [
+    "indexeddb",
+    "idb",
+    "repository",
+    "repository-pattern",
+    "offline-first",
+    "local-first",
+    "browser",
+    "chrome-extension",
+    "repo-core",
+    "typescript",
+    "esm"
+  ],
+  "author": "Classytic",
+  "license": "MIT",
+  "scripts": {
+    "build": "tsdown",
+    "dev": "tsdown --watch",
+    "typecheck": "tsc --noEmit",
+    "typecheck:tests": "tsc --noEmit -p tsconfig.tests.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prepublishOnly": "npm run typecheck && npm run typecheck:tests && npm test && npm run build",
+    "push": "classytic-push"
+  },
+  "peerDependencies": {
+    "@classytic/repo-core": ">=0.14.0"
+  },
+  "devDependencies": {
+    "@classytic/dev-tools": "latest",
+    "@classytic/repo-core": "^0.14.0",
+    "@types/node": "^22.0.0",
+    "fake-indexeddb": "^6.2.0",
+    "tsdown": "^0.22.13",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.0"
+  }
+}

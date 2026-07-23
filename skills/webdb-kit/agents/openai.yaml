@@ -1,0 +1,4 @@
+interface:
+  display_name: "WebDB Kit"
+  short_description: "Build typed local-first browser data layers"
+  default_prompt: "Use $webdb-kit to design or implement a browser data layer with the smallest appropriate subpaths."
