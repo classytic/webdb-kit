@@ -212,29 +212,33 @@ export function createMemoryDriver(): WebDbDriver {
       const all = [...bucket(name).values()] as T[];
       const rows = query
         ? all.filter((r) => {
-            const kp = schemas.get(name)?.indexes?.[query.index]?.keyPath;
-            const path = typeof kp === 'string' ? kp : query.index;
-            return readPath(r, path) === query.value;
+            const index = schemas.get(name)?.indexes?.[query.index];
+            const path = typeof index?.keyPath === 'string' ? index.keyPath : query.index;
+            const value = readPath(r, path);
+            return index?.multiEntry && Array.isArray(value) ? value.includes(query.value) : value === query.value;
           })
         : all;
       return Promise.resolve(rows.map((r) => clone(r)));
     },
     scan<T>(name: string, query: ScanQuery = {}): Promise<T[]> {
       const definition = schema(name);
-      const indexPath = query.index
-        ? definition.indexes?.[query.index]?.keyPath ?? query.index
-        : definition.keyPath;
+      const index = query.index ? definition.indexes?.[query.index] : undefined;
+      const indexPath = query.index ? index?.keyPath ?? query.index : definition.keyPath;
       const pathValue = (row: unknown): IDBValidKey => {
         if (typeof indexPath !== 'string') return indexPath.map((path) => readPath(row, path)) as IDBValidKey[];
         return readPath(row, indexPath) as IDBValidKey;
       };
+      // IndexedDB semantics: a `multiEntry` index holds ONE entry per distinct array element.
+      const entriesOf = (row: unknown): IDBValidKey[] => {
+        const key = pathValue(row);
+        return index?.multiEntry && Array.isArray(key) ? [...new Set(key as IDBValidKey[])] : [key];
+      };
       const descending = query.direction === 'prev' || query.direction === 'prevunique';
       const rows = [...bucket(name).values()]
-        .filter((row) => {
-          const key = pathValue(row);
-          return key != null && inRange(key, query.range);
-        })
-        .sort((a, b) => compareKeys(pathValue(a), pathValue(b)) * (descending ? -1 : 1));
+        .flatMap((row) => entriesOf(row).map((key) => ({ key, row })))
+        .filter(({ key }) => key != null && inRange(key, query.range))
+        .sort((a, b) => compareKeys(a.key, b.key) * (descending ? -1 : 1))
+        .map(({ row }) => row);
       const offset = Math.max(0, query.offset ?? 0);
       const end = query.limit == null ? undefined : offset + Math.max(0, query.limit);
       return Promise.resolve(rows.slice(offset, end).map((row) => clone(row as T)));

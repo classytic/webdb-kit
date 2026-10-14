@@ -150,3 +150,7 @@ filters remain correct through in-memory matching.
 ## License
 
 MIT
+
+## Trademark
+
+MIT-licensed code. "Classytic"/"arc" names + logos are trademarks of Classytic LLC — see [TRADEMARK.md](TRADEMARK.md).
