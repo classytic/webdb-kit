@@ -1,6 +1,6 @@
 {
   "name": "@classytic/webdb-kit",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "IndexedDB repository kit built on @classytic/repo-core — the same repository contract as mongokit/sqlitekit, for local-first & browser-extension apps with no backend. Zero runtime deps, pluggable driver.",
   "type": "module",
   "sideEffects": false,
@@ -56,6 +56,10 @@
       "types": "./dist/cache/index.d.mts",
       "default": "./dist/cache/index.mjs"
     },
+    "./idempotency": {
+      "types": "./dist/idempotency/index.d.mts",
+      "default": "./dist/idempotency/index.mjs"
+    },
     "./package.json": "./package.json"
   },
   "keywords": [
@@ -84,15 +88,16 @@
     "push": "classytic-push"
   },
   "peerDependencies": {
-    "@classytic/repo-core": ">=0.31.0"
+    "@classytic/repo-core": ">=0.37.0"
   },
   "devDependencies": {
-    "@classytic/dev-tools": "latest",
-    "@classytic/repo-core": "^0.31.1",
-    "@types/node": "^22.0.0",
-    "fake-indexeddb": "^6.2.0",
-    "tsdown": "^0.22.14",
+    "@classytic/dev-tools": "^0.2.1",
+    "@classytic/repo-core": "^0.37.0",
+    "@types/node": "^26.6.6",
+    "fake-indexeddb": "^6.2.7",
+    "fast-check": "^4.10.2",
+    "tsdown": "^0.23.4",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.0"
+    "vitest": "^5.1.0"
   }
 }

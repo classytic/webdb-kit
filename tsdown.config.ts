@@ -11,6 +11,7 @@ export default defineConfig({
     'filter/index': 'src/filter/index.ts',
     'errors/index': 'src/errors/index.ts',
     'cache/index': 'src/cache/index.ts',
+    'idempotency/index': 'src/idempotency/index.ts',
   },
   format: 'esm',
   platform: 'neutral',

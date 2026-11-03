@@ -1,7 +1,12 @@
 /**
  * WebRepository — repo-core's `MinimalRepo<TDoc>` (the five-method floor arc's
  * BaseController needs) plus the high-value StandardRepo slice IndexedDB does
- * cheaply: `find`, `upsert`, `putMany`, `count`, `clear`.
+ * cheaply: `find`, `findAll`, `claim`, `upsert`, `putMany`, `count`, `clear`.
+ *
+ * `claim` is the atomic CAS state transition every classytic state machine
+ * builds on (arc-ai approvals, streamline, order, invoice…): read, check, write
+ * inside ONE native readwrite transaction — IndexedDB serialises those per
+ * store, so of any number of concurrent claims exactly one wins.
  *
  * Query/sort/pagination run in this layer over driver reads; the one thing we
  * push down to the driver is a single index-equality lookup (the common case:
@@ -9,8 +14,10 @@
  */
 
 import type {
+  ClaimTransition,
   DeleteOptions,
   DeleteResult,
+  FindAllOptions,
   MinimalRepo,
   PaginationParams,
   QueryOptions,
@@ -20,6 +27,7 @@ import type { KeyRangeQuery, ScanQuery, WebDbDriver } from '../driver/index.js';
 import type { StoreSchema } from '../schema/index.js';
 import { compileMatcher, type FilterInput } from '../filter/index.js';
 import { WebDbKeyMutationError } from '../errors/index.js';
+import { compileClaimUpdate, sameValue } from './claim.js';
 
 function isOperatorObject(v: unknown): boolean {
   return v != null && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).some((k) => k.startsWith('$'));
@@ -31,11 +39,28 @@ interface FilterScanPlan {
   range: KeyRangeQuery;
 }
 
-function comparator<TDoc>(sort: string | Record<string, 1 | -1>): (a: TDoc, b: TDoc) => number {
-  const specs: Array<[string, 1 | -1]> =
-    typeof sort === 'string'
-      ? [[sort.replace(/^-/, ''), sort.startsWith('-') ? -1 : 1]]
-      : Object.entries(sort).map(([f, d]) => [f, d]);
+/**
+ * Sort as `[field, 1 | -1]` pairs. Accepts `{ a: 1, b: -1 }` (also `'asc'` /
+ * `'desc'`), `'-a'`, and the comma form `'a,-b'` — the shapes repo-core's
+ * `findAll` conformance exercises.
+ */
+export function sortEntriesOf(sort: string | Record<string, unknown> | undefined): Array<[string, 1 | -1]> {
+  if (!sort) return [];
+  if (typeof sort === 'string') {
+    return sort
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .map((part): [string, 1 | -1] => [part.replace(/^-/, ''), part.startsWith('-') ? -1 : 1]);
+  }
+  return Object.entries(sort).map(([field, dir]): [string, 1 | -1] => [
+    field,
+    dir === -1 || dir === 'desc' || dir === 'descending' ? -1 : 1,
+  ]);
+}
+
+function comparator<TDoc>(sort: string | Record<string, unknown>): (a: TDoc, b: TDoc) => number {
+  const specs = sortEntriesOf(sort);
   return (a, b) => {
     for (const [field, dir] of specs) {
       const av = (a as Record<string, unknown>)[field];
@@ -134,12 +159,8 @@ export class WebRepository<TDoc> implements MinimalRepo<TDoc> {
   async getAll(params?: PaginationParams<TDoc>, _options?: QueryOptions): Promise<TDoc[]> {
     const filter = params?.filters as FilterInput | undefined;
     const filterPlan = this.filterScanPlan(filter);
-    const sort = params?.sort;
-    const sortEntries: Array<[string, 1 | -1]> = sort
-      ? typeof sort === 'string'
-        ? [[sort.replace(/^-/, ''), sort.startsWith('-') ? -1 : 1]]
-        : Object.entries(sort)
-      : [];
+    const sort = params?.sort as string | Record<string, unknown> | undefined;
+    const sortEntries = sortEntriesOf(sort);
     const singleSort = sortEntries.length === 1 ? sortEntries[0] : undefined;
     const sortSource = singleSort ? this.sourceForField(singleSort[0]) : undefined;
     const sameSource = !filterPlan || !singleSort
@@ -196,6 +217,60 @@ export class WebRepository<TDoc> implements MinimalRepo<TDoc> {
   /** All docs matching a filter (Filter IR or flat record). No pagination. */
   find(filter?: FilterInput, _options?: QueryOptions): Promise<TDoc[]> {
     return this.scan(filter);
+  }
+
+  /**
+   * Every matching doc, optionally sorted and capped — repo-core `findAll`. No
+   * pagination envelope and no count round-trip; sort runs before limit.
+   */
+  findAll(filter?: FilterInput, options: FindAllOptions = {}): Promise<TDoc[]> {
+    const sort = options.sort as string | Record<string, unknown> | undefined;
+    return this.getAll({
+      ...(filter ? { filters: filter } : {}),
+      ...(sortEntriesOf(sort).length ? { sort: Object.fromEntries(sortEntriesOf(sort)) } : {}),
+      ...(options.limit != null ? { limit: options.limit } : {}),
+    } as PaginationParams<TDoc>);
+  }
+
+  /**
+   * Atomic compare-and-set state transition — repo-core `claim`. Moves the doc
+   * from `transition.from` (a value or any of an array) to `transition.to` on
+   * `transition.field` (default `status`), only when every `transition.where`
+   * predicate also holds, writing `patch` alongside. Returns the updated doc, or
+   * `null` when the doc is missing, not in a `from` state, or fails `where` —
+   * the race-loss signal. Read, check and write share one readwrite transaction.
+   */
+  async claim(
+    id: string,
+    transition: ClaimTransition,
+    patch: Partial<TDoc> | Record<string, unknown> = {},
+    _options?: WriteOptions,
+  ): Promise<TDoc | null> {
+    const store = this.schema.name;
+    const field = transition.field ?? 'status';
+    const keyPath = this.schema.keyPath as string;
+    const apply = compileClaimUpdate<TDoc>(patch as Record<string, unknown>, field, transition.to);
+    const from: readonly unknown[] = Array.isArray(transition.from) ? transition.from : [transition.from];
+    // Canonical CAS keys win over duplicates in a flat `where` (as on sqlitekit).
+    let where = transition.where as FilterInput | undefined;
+    if (where && !('op' in where)) {
+      const { [field]: _state, [keyPath]: _key, ...rest } = where as Record<string, unknown>;
+      where = Object.keys(rest).length ? rest : undefined;
+    }
+    const guard = where ? compileMatcher<TDoc>(where) : undefined;
+
+    return this.driver.transaction([store], 'readwrite', async (tx) => {
+      const doc = await tx.get<TDoc>(store, id);
+      if (doc === undefined) return null;
+      const current = (doc as Record<string, unknown>)[field];
+      if (!from.some((value) => sameValue(current, value))) return null;
+      if (guard && !guard(doc)) return null;
+      const next = apply(doc);
+      const nextKey = (next as Record<string, unknown>)[keyPath];
+      if (nextKey !== id) throw new WebDbKeyMutationError(keyPath, id, nextKey);
+      await tx.put<TDoc>(store, next);
+      return next;
+    });
   }
 
   /** Insert-or-replace by primary key. */

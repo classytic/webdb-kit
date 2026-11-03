@@ -84,6 +84,15 @@ await repo.create({ id: 'p1', category: 'food', name: 'Rice', stock: 12 });
 await repo.update('p1', { stock: 11 });
 const food = await repo.find({ category: 'food' });
 const page = await repo.getAll({ sort: 'name', page: 1, limit: 20 });
+const top3 = await repo.findAll({ category: 'food' }, { sort: '-stock', limit: 3 });
+```
+
+`claim` is the atomic state transition state machines need — read, check and
+write in one transaction, so concurrent callers can't both win:
+
+```ts
+const job = await repo.claim('j1', { from: 'pending', to: 'running' }, { workerId: 'tab-2' });
+if (!job) return; // someone else took it (or it isn't pending)
 ```
 
 Use a transaction when related local writes must succeed or fail together:
@@ -133,6 +142,7 @@ await cachedProducts.update('p1', { stock: 10 });
 | `@classytic/webdb-kit/driver/memory` | tests and SSR |
 | `@classytic/webdb-kit/driver/indexeddb` | explicit browser driver |
 | `@classytic/webdb-kit/errors` | stable error types and codes |
+| `@classytic/webdb-kit/idempotency` | repo-core idempotency claims (`createIdempotencyStore`) |
 
 Schema changes use explicit versioned migrations. Indexed equality and range
 queries are pushed to IndexedDB when a matching index exists; other portable
