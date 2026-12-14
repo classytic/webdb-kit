@@ -84,20 +84,30 @@
     "typecheck:tests": "tsc --noEmit -p tsconfig.tests.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "prepublishOnly": "npm run typecheck && npm run typecheck:tests && npm test && npm run build",
-    "push": "classytic-push"
+    "prepublishOnly": "pnpm run typecheck && pnpm run typecheck:tests && pnpm test && pnpm run build && pnpm run typecheck:dist && pnpm run lint:package",
+    "push": "classytic-push",
+    "changeset": "changeset",
+    "lint:package": "publint --strict --pack pnpm && pnpm pack --out node_modules/.cache/lint-package.tgz && attw node_modules/.cache/lint-package.tgz --profile esm-only",
+    "lint:dependencies": "knip && knip --production",
+    "typecheck:dist": "node tests/dist-check/run.mjs"
   },
   "peerDependencies": {
-    "@classytic/repo-core": ">=0.37.0"
+    "@classytic/repo-core": "catalog:peer"
   },
   "devDependencies": {
-    "@classytic/dev-tools": "^0.2.1",
-    "@classytic/repo-core": "^0.37.0",
-    "@types/node": "^26.6.6",
-    "fake-indexeddb": "^6.2.7",
-    "fast-check": "^4.10.2",
-    "tsdown": "^0.23.4",
-    "typescript": "^7.0.2",
-    "vitest": "^5.1.0"
-  }
+    "@arethetypeswrong/cli": "catalog:",
+    "@changesets/cli": "catalog:",
+    "@classytic/dev-tools": "catalog:fleet",
+    "@classytic/repo-core": "catalog:fleet",
+    "@types/node": "catalog:",
+    "fake-indexeddb": "catalog:",
+    "fast-check": "catalog:",
+    "knip": "catalog:",
+    "publint": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  },
+  "packageManager": "pnpm@12.28.0"
 }

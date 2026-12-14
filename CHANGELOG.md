@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- 0.3.1: ranges from the fleet catalog, always >=floor (peers @classytic/repo-core >=0.41.0). Built with tsdown 0.23 and TypeScript 7 (declarations keep their docblocks), tested on vitest 5; installs with pnpm; release notes come from changesets. Consumers: meet the raised peer floors.
+
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 adhering to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
